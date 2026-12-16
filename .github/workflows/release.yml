@@ -1,0 +1,71 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            suffix: ''
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            suffix: ''
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            suffix: ''
+          - os: macos-14
+            target: aarch64-apple-darwin
+            suffix: ''
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            suffix: '.exe'
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo test --locked
+      - run: cargo build --locked --release --target ${{ matrix.target }}
+      - name: Prepare binary and checksum
+        shell: python
+        env:
+          TARGET: ${{ matrix.target }}
+          SUFFIX: ${{ matrix.suffix }}
+        run: |
+          import hashlib, os, pathlib, shutil
+          target, suffix = os.environ['TARGET'], os.environ['SUFFIX']
+          out = pathlib.Path('dist')
+          out.mkdir()
+          name = f'repodrop-{target}{suffix}'
+          binary = out / name
+          shutil.copyfile(f'target/{target}/release/repodrop{suffix}', binary)
+          (out / (name + '.sha256')).write_text(hashlib.sha256(binary.read_bytes()).hexdigest() + '  ' + name + '\n')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: repodrop-${{ matrix.target }}
+          path: dist/*
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "RepoDrop $GITHUB_REF_NAME" --generate-notes --verify-tag

@@ -1,0 +1,17 @@
+[package]
+name = "repodrop"
+version = "0.2.0"
+edition = "2021"
+description = "Download GitHub repositories by typing owner/repo."
+license = "MIT"
+repository = "https://github.com/itsvarp/repodrop"
+readme = "README.md"
+publish = false
+
+[dependencies]
+anyhow = "1.0"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tempfile = "3"
+indicatif = "0.17"
